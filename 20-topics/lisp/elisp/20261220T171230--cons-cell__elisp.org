@@ -1,0 +1,407 @@
+#+title:      cons_cell
+#+date:       [2026-12-20 Sun 17:12]
+#+filetags:   :elisp:
+#+identifier: 20261220T171230
+* Cons Cell 与 List
+
+这是 Lisp 中最基本的数据结构。
+**  Cons Cell 到底是什么
+
+Cons Cell 是一个非常简单的数据结构，它只有两个成员:
+
+- **CAR**
+- **CDR**
+
+
+两个成员都可以存放任意 Lisp 对象。而 ~cons~ 就是构造这种数据结构的函数。
+
+#+begin_src elisp
+  (cons 1 2)
+#+end_src
+
+#+RESULTS:
+: (1 . 2)
+
+它的结构如下:
+
+#+begin_src mermaid :file image/cons-cell.svg
+  flowchart TD
+      A["Cons Cell"]
+      A -->|CAR| B["1"]
+      A -->|CDR| C["2"]
+#+end_src
+
+#+RESULTS:
+[[file:image/cons-cell.svg]]
+
+这种配对方式叫做 **Dotted Pair(点对)**. 可以通过 ~car~ 和 ~cdr~ 访问它的两个成员:
+
+#+begin_src elisp
+  (car (cons 1 2))
+  (cdr (cons 1 2))
+#+end_src
+
+到这里其实还没有涉及我们通常说的列表。
+** 当 CDR 也是一个 Cons Cell
+
+既然 CAR 和 CDR 都可以存放任意的 Lisp 对象，那么自然也可以存放另一个 Cons Cell:
+
+#+begin_src elisp
+  (cons  1 (cons 2 3))
+#+end_src
+
+其结构如下:
+
+#+begin_src mermaid :file image/cons-cell2.svg
+  flowchart LR
+      A["Cons Cell"] -->|CAR| B["1"]
+      A -->|CDR| C["Cons Cell"]
+      C -->|CAR| D["2"]
+      C -->|CDR| E["3"]
+#+end_src
+
+#+RESULTS:
+[[file:image/cons-cell2.svg]]
+
+它的点对表示是 ~(1 . (2 . 3))~, emacs 通常会打印为 ~(1 2 . 3)~.
+
+现在，再稍微修改一下:
+
+#+begin_src elisp
+  (cons 1 (cons 2 (cons 3 nil)))
+#+end_src
+
+#+begin_src mermaid :file image/cons-list.svg
+  flowchart TB
+      A["Cons Cell"] -->|CAR| B["1"]
+      A -->|CDR| C["Cons Cell"]
+      C -->|CAR| D["2"]
+      C -->|CDR| E["Cons Cell"]
+      E -->|CAR| F["3"]
+      E -->|CDR| G["nil"]
+#+end_src
+
+#+RESULTS:
+[[file:image/cons-list.svg]]
+
+其点对表示是 ~(1 . (2 . (3 . nil)))~, 通常被打印为 ~(1 2 3)~.
+
+这就是 Lisp 中的 **普通列表(Proper List)**.
+
+它由一系列通过 CDR 连接的Cons Cell构成，最后一个 Cons Cell 的CDR是 ~nil~.
+** 重新认识 nil
+
+~nil~ 在条件判断中表示假，现在我们又发现了它的另一个身份——空列表。
+
+下面两个表达式:
+
+#+begin_src elisp
+  nil
+  `()
+#+end_src
+
+的求值结果是同一个对象。
+
+因此:
+
+#+begin_src elisp
+  (cons 1 nil)    ;; => (1)
+  (cons 1 '(2 3)) ;; => (1 2 3)
+#+end_src
+
+这也能理解为什么 ~cons~ 可以向列表头部添加元素了。它只需要创建一个新的 Cons Cell, 让 CAR 保存新元素， CDR 指向原来的列表。
+** 本节阅读
+
+回到 _An Introduction to Programming in Emacs Lisp_ , 第七章: ~car~, ~cdr~, ~cons~: Fundamental Functions.
+
+此外，阅读 ~elisp~ 中：
+
+- Cons Cell and List Types
+- Dotted Pair Notation
+
+
+- ~cons~ 是 _constructruct_ 的缩写。
+- ~car~: _Contents of the Address part of the Register_ (寄存器地址部分的内容)
+- ~cdr~: _Contents of the Decrement part of the Register_ (寄存器减量部分的内容)
+- Dotted pair notation: 点对表示法。针对 ~cons cells~ 的通用语法
+*** Dotted Pair Notation
+
+在表示 cons cell 的时候，点对表示法比列表更为通用，因为 ~CDR~ 的部分不必非得是列表。在打印的时候仅当 cons cell 的 ~CDR~ 部分不是列表的时候，才会采用点对表示法。比如:
+
+列表 ~(1 2 3)~ 可以表示为 ~(1 . (2 . (3 . nil)))~, 最里层的列表的 CDR 部分应该是 ~nil~, 这样的 cons cell 可以用列表表示，也可以用点对表示法表示。
+
+再比如: ~(cons 'rose 'violet)~ 表示为 ~(rose . violet)~, 因为它的 CDR 部分不是 ~nil~, 无法被表示为列表。
+
+也可以将列表和点对表示法结合来用。这种情况下，只需要将最后一个非 ~nil~ 的 CDR 表示为点对就行了：
+
+~(rose violet . buttercup)~ 和 ~(rose . (violet . buttercup))~ 的意思一样。
+
+看起来是这样的:
+#+begin_src mermaid :file image/dotted-paired.svg
+  flowchart LR
+      A["1"] -->|CAR| B(["rose"])
+      A -->|CDR| C["2"]
+      C -->|CAR| D(["violet"])
+      C -->|CDR| E(["buttercup"])
+#+end_src
+
+#+RESULTS:
+[[file:image/dotted-paired.svg]]
+这种画法有点类似于指针的形式。每个 Cons Cell 包含 CAR 和 CDR 两个字段，每个字段都能够保存任意的 LISP 对象。对于其他 Cons Cell, 可以将这种关系理解为指针引用。
+
+那么对于三个元素的列表 ~(rose violet buttercup)~ 我们可以用点对表示法写成: ~(rose . (violet . (buttercup)))~, 形如:
+
+#+begin_src mermaid :file image/three-elems-dot.svg
+  flowchart LR
+      A["Cons Cell 1"] -->|CAR| B(["rose"])
+      A -->|CDR| C["Cons Cell 2"]
+      C -->|CAR| D(["voilet"])
+      C -->|CDR| E["Cons Cell 3"]
+      E -->|CAR| F(["buttercup"])
+      E -->|CDR| G(["nil"])
+#+end_src
+
+#+RESULTS:
+[[file:image/three-elems-dot.svg]]
+
+*** ~car~ and ~cdr~
+
+一个列表的CAR 就是它的第一个元素。比如:
+
+#+begin_src elisp
+  (car '(rose violet daisy buttercup))
+#+end_src
+
+求值结果是 ~rose~. ~car~ 并不会从列表中移除第一个元素；只是会报告它是什么。在专业术语中， ~car~ 是 "non-destructive" 。
+
+~cdr~ 则是一个列表中的剩下部分，结果也是一个列表。比如:
+
+#+begin_src elisp
+  (cdr '(rose violet daisy buttercup))
+#+end_src
+
+结果是 ~(violet daisy buttercup)~. 同样， ~cdr~ 也不会移除任何元素。
+
+上面的结论只对 Proper List 是成立的。但是对于更一般的 Cons Cell:
+
+#+begin_src elisp
+  (cdr '(1 . 2))
+#+end_src
+CDR 可以是任意的对象.
+
+再次重申， ~car~ 和 ~cdr~ 都是非破坏性的。它们不会修改其应用的列表。
+*** ~cons~
+
+~cons~ 函数用来构造列表。它是 ~car~ 和 ~cdr~ 的逆运算。同样， ~cons~ 也不会改变存在的列表，而是新建一个。它也是非破坏性的。
+
+可以使用 ~length~ 获取 list 的长度。比如:
+
+#+begin_src elisp
+  (length '(buttercup))
+  (length '(daisy buttercup))
+  (length (cons 'violet '(daisy buttercup)))
+#+end_src
+
+空列表的长度是0:
+
+#+begin_src elisp
+  (length ())
+  (length nil)
+#+end_src
+*** ~nthcdr~
+~nthcdr~ : ~(nthcdr N LIST)~, 意思很简单：对一个 ~LIST~ 重复执行 ~N~ 次 ~cdr~.
+
+比如:
+#+begin_src elisp
+  (nthcdr 2 '(pine fir oak maple))
+  (nthcdr 0 '(pine fir oak maple))
+  (nthcdr 3 '(pine fir oak maple))
+  (nthcdr 4 '(pine fir oak maple))
+  (nthcdr 5 '(pine fir oak maple))
+#+end_src
+
+当 ~nthcdr~ 的 ~N~ 是0时，返回的列表是原列表本身；当 ~N~ 是1时，则表现为 ~cdr~. 当 ~N~ >= ~(length LIST)~ 时，则返回的列表是 ~nil~.
+
+~nthcdr~ 所作的事情就是沿着已有的CDR关系推进，返回对应的尾部对象。它不需要构造新的列表。其索引从0开始。
+*** ~nth~
+~nth~ 返回的是列表中的第 ~N~ 个元素，或者我们按照一贯的理解，它返回的是对 ~nthcdr~ 执行 ~car~.
+
+可以表示为:
+#+begin_src elisp
+  (defun nth (n list)
+    "Returns the Nth element of LIST"
+    (car (nthcdr n list)))
+#+end_src
+
+最初， ~nth~ 是在 Emacs Lisp 的源码 ~subr.el~ 中定义的，但是在 20世纪80年代，其被C语言重新实现了。
+
+同样， ~nth~ 也是非破坏性的，和 ~car~, ~nthcdr~ 一样。不会改变原来的列表。
+*** ~setcar~
+
+~setcar~ 和 ~setcdr~ 分别会将列表中的 CAR 和 CDR 改变到一个新的值。它们对原列表来说是破坏性的。
+
+#+begin_src elisp
+  (setq animals (list 'antelope 'giraffe 'lion 'tiger))
+  animals
+  (setcar animals 'hippopotamus)
+  animals
+#+end_src
+
+依次执行上面的表达式。会发现 ~animals ⇒ (hippopotamus giraffe lion tiger)~ .
+
+当我们求值 ~setcar~ 的表达式的时候，注意到它的返回值是 ~hippopotamus~, ~setcar~ 会返回替换的 ~NEWCAR~.
+**** list 和 quote
+关于这里为什么使用 ~list~ 构造列表而不是 ~'()~ 的形式：
+
+这和结构共享有关系。考虑下面两个表达式:
+
+#+begin_src elisp
+  '(1 2 3)
+  (list 1 2 3)
+#+end_src
+其求值后的内容相同，但是对象的来源存在区别。
+
+对于 Quote:
+
+#+begin_src elisp
+  (defun get-numbers()
+    '(1 2 3))
+  (get-numbers)
+  (setcar (get-numbers) 0)
+  (get-numbers)
+#+end_src
+
+这里的 ~(1 2 3)~ 是写在程序里的字面量。多次调用 ~get-numbers~, 可能会得到同一个列表对象。那么修改后，再次调用 ~get-numbers~ 得到的就不是原来写在函数里的值了。我们可以依次执行上面的表达式来验证这个结果。
+
+这种情况下，应当将字面量视为常量，不应该对其进行破坏性修改。
+
+对于List:
+
+#+begin_src elisp
+  (defun get-numbers()
+    (list 1 2 3))
+  (get-numbers)
+  (setcar (get-numbers) 0)
+  (get-numbers)
+#+end_src
+
+这种情况下，每次调用都会返回新的列表结构。我们可以安全地修改这些新构造的Cons Cell, 两次调用之间互不影响。我们也可以依次调用上面的表达式来验证。
+
+修改 **被引用的列表**  可能会修改程序自身的一部分。
+
+#+begin_quote
+如果一个列表将被破坏性地修改，那么应确保被修改的 Cons Cell 是专门为此构造的，并且明确其共享关系。
+#+end_quote
+
+例如:
+
+#+begin_src elisp
+  ;; 适合只读使用
+  (setq animals '(cat dog bird))
+
+  ;; 适合后续修改
+  (setq animals (list 'cat 'dog 'bird))
+#+end_src
+
+*** ~setcdr~
+
+~setcdr~ 和 ~setcar~ 很类似，只不过它替换的是列表的 ~CDR~ 部分。仍然通过一个例子:
+
+#+begin_src elisp
+  (setq domesticated-animals (list 'horse 'cow 'sheep 'goat))
+  domesticated-animals
+  (setcdr domesticated-animals '(cat dog))
+  domesticated-animals
+#+end_src
+
+~setcdr~ 返回的也是新替换的 ~NEWCDR~.
+** 扩展知识
+*** 一个假设
+假如一个 list 有100万个元素，那么我们希望在它的头部新增一个元素，这需要复制这100万个元素吗？
+
+并不需要。虽然 ~cons~ 是非破坏性(Non-destructive)的，但并不意味着复制(copy)。
+
+比如:
+
+#+begin_src elisp
+  (setq a (list 1 2 3))
+  (setq b (cons 0 a))
+#+end_src
+
+执行第一行之后:
+
+#+begin_src mermaid :file image/a_list.svg
+  flowchart LR
+      A["a"] --> B["Cons Cell"]
+      B -->|CAR| C["1"]
+      B -->|CDR| D["Cons Cell"]
+      D -->|CAR| E["2"]
+      E -->|CDR| F["Cons Cell"]
+      F -->|CAR| G["3"]
+      F -->|CDR| H["nil"]
+#+end_src
+
+#+RESULTS:
+[[file:image/a_list.svg]]
+
+执行第二行之后:
+
+#+begin_src mermaid :file image/b_list.svg
+  flowchart TB
+      Z["b"] --> Y["Cons Cell"]
+      Y -->|CAR| X["0"]
+      Y -->|CDR| B
+      A["a"] --> B["Cons Cell"]
+      B -->|CAR| C["1"]
+      B -->|CDR| D["Cons Cell"]
+      D -->|CAR| E["2"]
+      E -->|CDR| F["Cons Cell"]
+      F -->|CAR| G["3"]
+      F -->|CDR| H["nil"]
+#+end_src
+
+#+RESULTS:
+[[file:image/b_list.svg]]
+
+这样就很直观了。整个过程中， ~cons~ 只创建了一个新的 Cons Cell, 其 CDR 保存了原来的列表对象。此时:
+
+#+begin_src elisp
+  a ;; => (1 2 3)
+  b ;; => (0 1 2 3)
+#+end_src
+
+两个列表共享了后面三个 Cons Cell
+
+这种技术叫做 *Structural Sharing** (结构共享)
+
+下面让我们来检验这个猜想：
+
+现在引入两个非常重要的函数: ~eq~ 和 ~equal~:
+
+| 函数    | 判断内容                 |
+|---------+--------------------------|
+| ~eq~    | 是否为同一个对象         |
+| ~equal~ | 对象的结构与内容是否相同 |
+
+执行：
+
+#+begin_src elisp
+  (eq (list 1 2 3)
+      (list 1 2 3))
+  ;; => nil
+  (equal (list 1 2 3)
+         (list 1 2 3))
+  ;; => t
+#+end_src
+
+那么:
+
+#+begin_src elisp
+  (let* ((a (list 1 2 3))
+         (b (cons 0 a)))
+    (eq a (cdr b)))
+#+end_src
+
+结果是 ~t~. 这说明， ~b~ 的 CDR 和 ~a~ 其实就是一个对象。这里顺便引入了 ~let*~ ，与 ~let~ 的区别是： ~let*~ 会按照顺序建立绑定，因此后面的初始化表达式可以使用前面已经绑定的变量。
+
+

@@ -1,0 +1,379 @@
+#+title:      macro
+#+date:       [2026-12-20 Sun 17:11]
+#+filetags:   :elisp:
+#+identifier: 20261220T171128
+
+#+ title: Macro and Functions
+* Marco
+** defun is Macro
+~defun~ 也是一个 Macro. 为什么一个定义函数的东西是一个 Marco呢?
+
+#+begin_quote
+defun is a Lisp macro in ‘byte-run.el’.
+
+(defun NAME ARGLIST [DOCSTRING] [DECL] [INTERACTIVE] BODY...)
+
+Define NAME as a function.
+The definition is (lambda ARGLIST [DOCSTRING] [INTERACTIVE] BODY...).
+DECL is a declaration, optional, of the form (declare DECLS...) where
+DECLS is a list of elements of the form (PROP . VALUES).  These are
+interpreted according to ‘defun-declarations-alist’.
+INTERACTIVE is an optional ‘interactive’ specification.
+The return value is undefined.
+
+  Probably introduced at or before Emacs version 17.
+#+end_quote
+
+假如 ~defun~ 是一个函数，那么当我们定义函数时 会发生什么呢？
+
+#+begin_src lisp
+  (defun square (x)
+    (* x x))
+#+end_src
+
+那么按照 Lisp 的求值机制，上面的表达式会首先尝试求值:
+
+- ~square~
+- ~(x)~
+- ~(* x x)~
+
+
+但此时 ~square~ 可能根本还没定义， ~(x)~ 会被当成函数调用，而 ~x~ 也没有绑定。甚至根本不希望现在就计算 ~(* x x)~ 。我们希望 **保留这些代码，等未来再执行** 。这就引出了 Macro.
+
+** Macro 是如何工作的
+
+#+begin_quote
+普通函数接收求值之后的值，宏接收尚未求值的表达式，并生成新的表达式.
+#+end_quote
+
+| 特性                   | Function       | Macro                  |
+|------------------------+----------------+------------------------|
+| 接收什么               | 求值后的参数   | 原始表达式             |
+| 做什么                 | 计算结果       | 生成新的表达式         |
+| 能否控制参数的求值时机 | 普通调用中不行 | 可以通过生成的代码控制 |
+| 定义方式               | ~defun~        | ~defmacro~             |
+
+Lisp 将Macro生成新表达式的过程成为 **Macro Expansion(宏展开)** . 通过这个，程序可以直接操作程序自身的结构。
+*  Quote / Backquote /
+
+这两个很有用. 看一下 elisp 中的官方定义:
+
+** Quote
+
+#+begin_quote
+The special form 'quote' returns its single argument, as written, without evaluating it.
+#+end_quote
+
+从字面意思理解，就是 ~quote~ 会原样返回一个参数，而不会对它求值。比如：
+
+#+begin_src elisp :results output
+  (princ (format "the result of 1 + 2 is: %d\n" (+ 1 2)))
+  (princ (format "the expression of 1 + 2 is: %s\n" (quote (+ 1 2))))
+#+end_src
+
+#+RESULTS:
+: the result of 1 + 2 is: 3
+: the expression of 1 + 2 is: (+ 1 2)
+
+第二句还有很常见的简写:
+
+#+begin_src elisp :results output
+  (princ (format "the expression of 1 + 2 is: %s\n" '(+ 1 2)))
+#+end_src
+
+#+RESULTS:
+: the expression of 1 + 2 is: (+ 1 2)
+
+~'~  是 ~(quote)~ 的简写，会返回其后紧跟的参数的原样，而不求值。
+
+**  Backquote
+
+反引号。 ~`~ ，允许引用一个列表，但是可以有选择性地对其中的元素求值。比如：
+
+#+begin_src elisp :results value
+  `(a list of ,(+ 2 3) elements)
+#+end_src
+
+#+RESULTS:
+| a | list | of | 5 | elements |
+
+注意到，除了 ~,(+ 2 3)~ 被求值之外，列表中的其他元素都是原样。这里就用到了 special marker ~,~,  用在 ~`~ 是为了表明一个值并非是常量。 Emacs Lisp 会计算带有 ~,~ 的参数，然后把这个参数放在列表结构中。就如上面所示。
+
+同样，在列表的更深层次中，也允许使用 ~,~ 进行求值:
+
+#+begin_src elisp :results output
+  (princ (format "%s\n" `(1 2 (3 ,(+ 4 5)))))
+#+end_src
+
+#+RESULTS:
+: (1 2 (3 9))
+
+也可以使用 ~,@~ 去将一个求值的结果 “拼接(splice)”到列表中，比如：
+
+#+begin_src elisp :results output
+  (setq some-list '(2 3))
+  (let ((ls `(1 ,some-list 4 ,some-list)))
+    (princ (format "%s\n" ls)))
+  (let ((ls `(1 ,@some-list 4 ,@some-list)))
+    (princ (format "%s\n" ls)))
+#+end_src
+
+#+RESULTS:
+: (1 (2 3) 4 (2 3))
+: (1 2 3 4 2 3)
+
+可以很清楚看到两个的区别。 ~,@~ 会在列表求值后，自动拼接到原列表中。
+
+* Exercise
+
+** unless
+接下来是我的一个小练习，我此前写了一个 unless:
+
+#+begin_src elisp :results output
+  (defmacro my-unless (test then)
+    "when TEST is False execute THEN"
+    `(if (not ,test)
+         ,then))
+  ;; 可以这样用
+
+  (princ (format "%s\n" (macroexpand-1 '(my-unless (> 1 2) (message "1 is not greater than 2")))))
+  (princ (format "%s\n" (my-unless (> 1 2) (message "1 is not greater than 2"))))
+#+end_src
+
+#+RESULTS:
+: (if (not (> 1 2)) (message 1 is not greater than 2))
+: 1 is not greater than 2
+
+这里有几个需要注意的地方：
+
+- macro 的参数：不同与 ~function~ (参数会在进入函数体之前就被求值), ~macro~ 会将参数原样传递给 macro body，在进入 macro 的过程中，会发生变量与参数的 ~binding~
+- 进入 body , 会对 body 进行求值。由于我们使用的是反引号 ~`~, 因此整个 body 都会被原样展示，除了被我们指定的 ~,test~ 和 ~,then~ 。
+- 这里 ~test~ 和 ~then~ 仍然是参数，对它们求值其实就是将绑定的内容给展示出来。求值之后，如果仍然可以求值，则不会再求值。
+
+  于是调用上面的宏，得到的列表应该是:
+
+  #+begin_src elisp
+    (if (not (> 1 2)) (message 1 is not greater than 2))
+  #+end_src
+
+  进而，elisp 会对这个列表求值，最终得到结果 "1 is not greater than 2". 
+  
+** 改进
+
+我们现在的 ~unless~ 还有一个限制：它一次只能执行一个表达式.
+接下来希望能够执行任意数量的表达式，这里需要用到 ~progn~ 和 ~&rest~.
+
+我们可以使用 ~C-h R elisp~ 进入 elisp 的 info, 然后按 ~i~, 输入 ~&rest~ 就可以找到对应的说明.
+
+编写一个允许省略某些参数的函数往往很方便。比如， ~substring~  接收三个参数:
+
+#+begin_src elisp
+  (substring STRING &optional FROM TO)
+#+end_src
+
+- 如果 ~FROM~ 是 nil 或者被忽略，则默认是 ~STRING~ 的第一个字符
+- 如果 ~TO~ 是 nil 或者被忽略，则默认是 ~STRING~ 的最后一个字符
+
+  而某些函数也能接收 **数量不确定的参数** ，这也很方便。
+
+在定义函数时，如果希望指定某些参数是可忽略的，则在这些参数前面加上 ~&optional~ ; 如果希望指定 0 个或多个额外的参数，只需要在最后一个参数前加上 ~&rest~:
+
+#+begin_src elisp
+  (REQUIRED-VARS...
+   [&optional [OPTIONAL-VARS...]]
+   [&rest REST-VAR])
+#+end_src
+
+这里的方括号表示 ~&optional~ 和 ~&rest~ 子句，以及紧随其后的变量，都是可选的.
+
+如果没有为 ~&optional~ 和 ~&rest~ 提供参数的话，它们默认会是 ~nil~ 。对于函数来说，没有办法区分显式传入的 ~nil~ 参数，和 被省略的参数。
+
+#+begin_quote
+注意： ~&rest~ 接收到参数会被当成一个列表传递。比如参数列表 ~(a b &rest c)~ ，传入 ~(1 2 3 4)~, 那么 ~c~ 会被绑定到 ~(3 4)~. 如果只传入一个参数，那么会绑定到只有一个参数的列表。比如传入 ~(1 2 3)~ ，那么 ~c~ 就是 ~(3)~ 。如果传入的是 ~nil~, 比如 ~(1 2 nil)~, 那么 ~c~ 会绑定到 ~(nil)~ ，一个只有一个 ~nil~ 元素的列表。如果只传入两个元素，比如 ~(1 2)~, 那么 ~c~ 就是 ~nil~ 。
+#+end_quote
+
+下面是和 lambda 表达式，以及可选参数有关的一些例子:
+
+#+begin_src elisp
+  (funcall (lambda (n) (1+ n))        ; One required
+           1)                         ; requires exactly one argument
+
+  (funcall (lambda (n &optional n1)   ; One required and one optional
+             (if n1 (+ n n1) (1+ n))) ; 1 or 2 arguments
+           1 3)
+
+  (funcall (lambda (n &rest ns)       ; One required and one rest
+             (+ n (apply '+ ns)))     ; 1 or more arguments
+           1 2 3 4 5)
+#+end_src
+
+那么回到我们的 ~my-unless~, 我们希望它能接受并执行任意表达式，就需要利用到 ~rest~ 和先前提到的反引号中的特殊标记： ~,@~ -- 将列表中的元素 splice 到同级列表中.
+
+#+begin_src elisp
+  (defmacro my-unless (test &rest then)
+    "Evaluate BODY sequentially if TEST evaluates to nil."
+    `(if (not ,test)
+         (progn ,@then)))
+#+end_src
+
+这就是可以执行任意表达式的 ~my-unless~.
+
+接下来我们看一下 Elisp 的实现:
+
+#+begin_src elisp
+  (defmacro unless (cond &rest body)
+    "If COND yields nil, do BODY, else return nil.
+  When COND yields nil, eval BODY forms sequentially and return
+  value of last one, or nil if there are none."
+    (declare (indent 1) (debug t))
+    (if body
+        (cons 'if (cons cond (cons nil body)))
+      (macroexp-warn-and-return (format-message "`unless' with empty body")
+                                (list 'progn cond nil) '(empty-body unless) t)))
+#+end_src
+
+我们只看最关键的部分: ~cons~ .
+
+对于同一个表达式:
+
+#+begin_src elisp
+  (unless condition (message "Hello") (message "World"))
+#+end_src
+
+解析出来的结果是:
+
+#+begin_src elisp
+  (if (not condition) (progn (message "Hello") (message "World"))) ; my-unless
+  (if condition nil (message "Hello") (message "World"))           ; unless
+#+end_src
+
+标准库这里的做法是： ~if~ 本身的定义是:
+
+#+begin_src elisp
+  (if COND THEN ELSE...)
+#+end_src
+
+如果 ~COND~ 是 non-nil, 执行 ~THEN~; 否则执行 ~ELSE...~ 。返回 ~THEN~ 的值或者 ~ELSE~ 的最后一个的值。 ~THEN~ 必须是一个表达式，但是 ~ELSE...~ 可以是0个或多个表达式。
+
+标准库利用到了这一点，让 ~unless~ 展开得到的 ~if~ 中 ~THEN~ 始终为 ~nil~, 然后直接把 ~&rest~ 参数列表展开到 ~ELSE~ 的槽中。这样就省略了 ~not~ 和 ~progn~ 的使用。
+
+我的做法则是局限在 ~if~ 的 ~THEN~ 语句，为了能让 ~THEN~ 实现执行多条表达式的功能，接住了 ~progn~ 。但实际上只需要把多条表达式放到 ~ELSE~ 的位置， ~if~ 语句就会自己执行它们了。
+* Macro 小结
+** Macro 是什么
+Macro 在 Emacs 中是一种接收 **未经求值的表达式** ，并产生新的表达式的机制。
+
+在 Lisp 中，代码本身可以通过列表、符号等数据结构表示。因此，我们可以使用普通的 Lisp 代码来构造另一段 Lisp 代码。
+
+宏将这种能力引入了语言的求值机制中，使得程序员能够自行扩展语言的语法和求值行为。
+** Macro 与 Function 的区别
+
+对于普通函数:
+
+#+begin_src elisp
+  (defun add (a b)
+    (+ a b))
+  (add (* 2 3) (+ 4 5))
+#+end_src
+
+在 **进入函数体之前** ，参数已经被求值，因此函数接收到的是6和9.
+
+对于宏:
+
+#+begin_src elisp
+  (defmacro my-add (a b)
+    (list '+ a b))
+  (my-add (* 2 3) (+ 4 5))
+#+end_src
+
+宏接收到的是两个未经求值的表达式 ~(* 2 3)~ 和 ~(+ 4 5)~. 随后，宏产生新的表达式:
+
+#+begin_src elisp
+  (+ (* 2 3) (+ 4 5))
+#+end_src
+
+该表达式将在后续的求值过程中得到 ~15~.
+
+| 特性         | Function           | Macro                    |
+|--------------+--------------------+--------------------------|
+| 定义方式     | ~defun~            | ~defmacro~               |
+| 接收的参数   | 求值后的值         | 未经求值的表达式         |
+| 返回值的用途 | 作为函数调用的结果 | 作为替代原宏调用的表达式 |
+| 参数求值行为 | 调用前依次求值     | 由展开后的代码决定       |
+| 主要用途     | 抽象计算过程       | 抽象代码结构与求值行为   |
+** Macro Expansion 宏展开
+
+宏的工作过程可以分为两个阶段:
+
+- Expansion: 执行宏中定义的代码，生成新的表达式
+- Evaluation: 对展开后的表达式进行求值
+
+
+比如我们自己实现的 ~my-unless~, 调用:
+
+#+begin_src elisp
+  (my-unless condition
+             (message "Hello")
+             (message "World"))
+#+end_src
+
+宏展开后得到:
+
+#+begin_src elisp
+  (if (not condition)
+      (progn
+        (message "Hello")
+        (message "World")))
+#+end_src
+
+宏展开过程中， ~condition~ 和两个 ~message~ 表达式都不会被求值。它们的求值行为由生成的 ~if~ 和 ~progn~ 决定。
+** Macro 与代码构造
+
+Lisp 的同像性(Homoiconicity) 使宏的实现变得非常自然。
+
+例如，下面两种写法都可以构造同样的表达式:
+
+#+begin_src elisp
+  (list 'if (list 'not test) then)
+  `(if (not ,test) ,then)
+#+end_src
+
+其中涉及到以下机制:
+
+| 语法或函数 | 作用                                         |
+|------------+----------------------------------------------|
+| ~'~        | Quote, 保留表达式本身                        |
+| ~list~     | 使用参数的值构造列表                         |
+| ~cons~     | 构造 cons cell                               |
+| ~`~        | Backquote, 构造允许局部求值的模板            |
+| ~,~        | Unquote, 将表达式的求值结果插入模板          |
+| ~,@~       | Unquote Splicing, 将列表中的元素拼接到模板中 |
+** 为什么需要 Macro
+
+普通函数的参数会在调用之前求值，这限制了它对求值行为的控制能力。
+
+例如:
+
+#+begin_src elisp
+  (defun my-if (test then else)
+    (if test then else))
+
+  (my-if t (+ 1 2) (/ 1 0))
+#+end_src
+
+即使条件成立， ~(/ 1 0)~ 仍然会被求值，从而产生除零错误。而宏可以做到:
+
+#+begin_src elisp
+  (defmacro my-if (test then else)
+    `(if ,test ,then ,else))
+#+end_src
+
+它允许我们通过生成代码决定：
+
+- 一个表达式是否被求值
+- 一个表达式何时被求值
+- 一个表达式被求值多少次
+- 多个表达式按照什么顺序求值
+- 表达式在哪些局部绑定下求值
+
+
+这使得我们能够构造新的控制结构、绑定结构以及特定领域的语法。

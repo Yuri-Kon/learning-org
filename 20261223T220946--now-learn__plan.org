@@ -1,0 +1,16 @@
+#+title:      now_learn
+#+date:       [2026-12-23 Wed 22:09]
+#+filetags:   :plan:
+#+identifier: 20261223T220946
+* 目前在学的跟踪
+
+* Lisp
+目前在跟随 Elisp 和 Eintr 进行学习
+
+* R
+
+- 可以参考[[https://adv-r.hadley.nz/][Advanced R]]
+- 以及[[https://cran.r-project.org/doc/manuals/r-release/R-intro.html][R Manual]]
+
+* C3
+已经在日常使用了.

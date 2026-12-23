@@ -1,0 +1,15 @@
+#+title:      index
+#+date:       [2026-12-13 Sun 21:01]
+#+filetags:   :elisp:
+#+identifier: 20261213T210126
+
+* 可以参考的内容
+
+- An Introduction to Programming in Emacs Lisp: https://doc.emacsen.de/eintr ~C-h R eintr~
+- GNU Emacs Lisp Reference Manual: https://doc.emacsen.de/elisp ~C-h R elisp~
+- Common Lisp Extansions: https://doc.emacsen.de/cl/overview.html ~C-h R cl~
+- ERT: Emacs Lisp Regression Testing  ~C-h R ert~
+- EIEIO(Lisp 面向对象): ~C-h R eieio~
+- Shortdoc: ~M-x shortdoc-display-group~ ，可以按照功能对 Lisp 函数进行分类，并展示调用示例、求值结果和相关文档入口
+  
+
