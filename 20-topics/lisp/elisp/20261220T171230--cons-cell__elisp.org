@@ -403,5 +403,92 @@ CDR 可以是任意的对象.
 #+end_src
 
 结果是 ~t~. 这说明， ~b~ 的 CDR 和 ~a~ 其实就是一个对象。这里顺便引入了 ~let*~ ，与 ~let~ 的区别是： ~let*~ 会按照顺序建立绑定，因此后面的初始化表达式可以使用前面已经绑定的变量。
+*** ~copy-sequence~ 与 ~copy-tree~
+
+下面这个实验:
+
+#+begin_src elisp
+  (let* ((a (list (list 1 2) (list 3 4)))
+       (b (copy-sequence a))
+       (c (copy-tree a)))
+  (setcar (car a) 100)
+  (list a b c))
+#+end_src
+**** ~copy-sequence~
+
+#+begin_src elisp
+  (copy-sequence SEQUENCE)
+#+end_src
+
+对于普通函数，它会复制最外层所有的 Cons Cell, 但保留其中元素的引用。这就是常说的浅拷贝(Shallow Copy).
+
+例如:
+
+#+begin_src elisp
+  (setq a (list (list 1 2) (list 3 4)))
+  (setq b (copy-sequence a))
+#+end_src
+
+它们之间的关系如下，其中省略了子列表内部的 Cons Cell:
+
+#+begin_src mermaid :file image/copy-sequence.svg
+  flowchart TB
+      A["a"] --> A1["Cons Cell A1"]
+      B["b"] --> B1["Cons Cell B1"]
+      A1 -->|CAR| C["(1 2)"]
+      A1 -->|CDR| A2["Cons Cell A2"]
+      B1 -->|CAR| C
+      B1 -->|CDR| B2["Cons Cell B2"]
+      A2 -->|CAR| D["(3 4)"]
+      A2 -->|CDR| E["nil"]
+      B2 -->|CAR| D
+      B2 -->|CDR| E
+#+end_src
+
+#+RESULTS:
+[[file:image/copy-sequence.svg]]
+
+也就是说， ~copy-sequence~ 会复制最外层的 cons cell, 但是内部元素的引用会被保留和共享。
+**** ~copy-tree~
+
+#+begin_src elisp
+  (copy-tree TREE &optional VECTORS-AND-RECORDS)
+#+end_src
+
+这个函数会沿着 CAR 和 CDR 两个方向递归复制 Cons Cell.
+
+#+begin_src elisp
+  (setq c (copy-tree a))
+#+end_src
+
+结构如:
+
+#+begin_src mermaid :file image/copy-tree.svg
+  flowchart TD
+    A["a"] --> A1["Cons Cell A1"]
+    C["c"] --> C1["Cons Cell C1"]
+    A1 -->|CAR| L1["(1 2)"]
+    A1 -->|CDR| A2["Cons Cell A2"]
+    A2 -->|CAR| L2["(3 4)"]
+    C1 -->|CAR| L3["(1 2)"]
+    C1 -->|CDR| C2["Cons Cell C2"]
+    C2 -->|CAR| L4["(3 4)"]
+    A2 -->|CDR| N["nil"]
+    C2 -->|CDR| N
+#+end_src
+
+#+RESULTS:
+[[file:image/copy-tree.svg]]
+
+这里需要注意， ~copy-tree~ 默认只递归复制 Cons Cell, 遇到字符串、向量等其他对象时，仍然默认共享原对象。第二个可选参数可以让它额外复制向量和 record.
+**** 总结
+对于由列表嵌套构成的普通树形结构:
+
+| 操作                | 最外层 Cons Cell         | 内部 Cons Cell |
+|---------------------+--------------------------+----------------|
+| ~(setq b a)~        | 共享                     | 共享           |
+| ~(cons x a)~        | 新增一个头节点，其余共享 | 共享           |
+| ~(copy-sequence a)~ | 复制                     | 共享           |
+| ~(copy-tree a)~     | 复制                     | 递归复制       |
 
 

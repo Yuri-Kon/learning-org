@@ -118,3 +118,23 @@ counter
        (b (cdr a)))
   (setcdr b (list 4 5))
   (list a b))
+
+(let* ((a (list (list 1 2) (list 3 4)))
+       (b (copy-sequence a))
+       (c (copy-tree a)))
+  (setcar (car a) 100)
+  (list a b c)) 
+
+(let* ((a (list (list 1 2) (list 3 4)))
+       (b (copy-tree a)))
+  (equal a b))
+
+
+;; copy and shared
+(setq a (list (list 1 2) (list 3 4)))
+(setq b (copy-sequence a))
+(eq (car a) (car b))
+(eq (cdr a) (cdr b))
+(eq (cdr (cdr a)) (cdr (cdr b)))
+(setq c a)
+(eq a c)
