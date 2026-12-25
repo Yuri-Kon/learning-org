@@ -1,0 +1,139 @@
+#+title:      boolean_and_control_flow
+#+date:       [2026-12-24 Thu 20:50]
+#+filetags:   :elisp:
+#+identifier: 20261224T205050
+* Boolean 与控制流
+** 真假值
+Emacs Lisp 中只有 ~nil~ 表示假。任何 **non-nil** 对象都可以作为真值参与条件判断。
+
+#+begin_src elisp
+  (if 0 "true" "false")      ; => "true"
+  (if "" "true" "false")     ; => "true"
+  (if '() "true" "false")    ; => "false"
+  (if '(nil) "true" "false") ; => "true"
+#+end_src
+
+最后两个的区别我们可以从 cons cell 上去考虑。第三个是空列表，里面什么都没有. 第四个可以视为有一个 ~nil~ 作为元素的列表。从cons cell上来说，它有一个 cons cell, CAR 是 nil , CDR 也是 nil
+** not 与 null
+
+#+begin_src elisp
+  (not nil)    ; => t
+  (not t)      ; => nil
+  (not 0)      ; => nil
+  (not '(1 2)) ; => nil
+#+end_src
+
+elisp 还有一个函数是 ~null~:
+
+#+begin_src elisp
+  (null nil)    ; => t
+  (null '())    ; => t
+  (null '(1 2)) ; => nil
+#+end_src
+
+实际上 ~not~ 和 ~null~ 的行为完全相同。
+
+GNU 手册建议根据语义选择这两个函数的使用。当想表达逻辑取反时使用 ~not~, 当想表达列表是否为空时使用 ~null~.
+
+例如:
+
+#+begin_src elisp
+  (not (buffer-modified-p))
+  (null aminals)
+#+end_src
+
+** ~and~ 与 ~or~
+*** ~and~
+
+#+begin_src elisp
+  (and CONDITIONS)
+#+end_src
+
+从左到右依次求值，遇到 ~nil~ 立即停止。如果全部为真，则返回最后一个表达式的值。
+
+#+begin_src elisp
+  (and 1 2 3)       ;; => 3
+  (and 1 nil 3)     ;; => nil
+  (and nil (/ 1 0)) ;; => nil
+#+end_src
+
+*** ~or~
+
+#+begin_src elisp
+  (or CONDITIONS...)
+#+end_src
+
+从左到右依次求值。遇到第一个 non-nil 的结果立即返回。如果全部都为假，则返回 ~nil~.
+
+#+begin_src elisp
+  (or 1 2 3)     ;; => 1
+  (or nil 2 3)   ;; => 2
+  (or 1 (/ 1 0)) ;; => 1
+#+end_src
+
+这就是 **短路求值(Short-circuit Evaluation)** 。
+
+~and~ 和 ~or~ 也具有控制参数求值的能力，它们都是 special form.
+
+那么我们可以这样写：如果当前 Buffer 关联了文件，则获取文件名。否则获取 Buffer 的名称。
+
+#+begin_src elisp
+  (if buffer-file-name
+      (file-name-nondirectory buffer-file-name)
+    (buffer-name))
+
+  ;;也可以使用 or 和 and
+  (or (and buffer-file-name (file-name-nondirectory buffer-file-name))
+      (buffer-name))
+#+end_src
+
+这里的语义很有意思。因为 ~or~ 的行为是“返回第一个非 nil 的值”，而它的语义其实是从两者中选择一个非nil的。这与我们希望实现的一致：如果当前buffer没有关联文件(buffer-file-name 为 nil)，就返回buffer的名字；否则就返回文件的名字。
+
+而 ~and~ 在这里的应用更有意思。感觉这里充分拆解了 ~if~ 的语义： ~if~ 对 ~COND~ 求值，如果 ~COND~ 求值为 non-nil , 就继续做 ~THEN~. 而在 ~and~ 里，用 ~(and COND THEN)~ 就能表达这个语义了。
+
+也就是说， ~(and A B)~ 其实完全等价于 ~(if A B nil)~. 那我们继续推导， ~(and A B C D)~ 应该等价于 ~(if A (if B (if C D)))~.  这里，每一步的执行都依赖前一步成功。这就是我们为什么可以使用 ~and~ 来表达一系列具有前置条件的操作:
+
+#+begin_src elisp
+  (and buffer-file-name
+       (file-exists-p buffer-file-name)
+       (file-readable-p buffer-file-name)
+       (file-name-nondirectory buffer-file-name))
+#+end_src
+
+这里每一步都要求前一步成功。是一个依赖关系。
+
+相应的， ~(or A B)~ 表达的其实是 ~(let ((result A)) (if result result B))~
+
+但是，上面的组合有一个陷阱。比如 ~(if A B C)~, 是否完全等价于 ~(or (and A B) C)~ 呢？
+
+从前面的分析上似乎如此，但是可以看下面两个表达式:
+
+#+begin_src elisp
+  (if t nil 100)
+  (or (and t nil) 100)
+#+end_src
+
+两个表达式的值不同。第一个式子仅根据 ~A~ 的值决定选择哪个分支；而第二个式子受到 ~A~ 和 ~B~ 的同时影响。因此， **只有当 ~A~ 成立时， ~B~ 的返回值恒为 non-nil** , 才可以发生这种替换.
+
+而我们之前举的例子就符合这个条件。 ~(file-name-nondirectory buffer-file-name)~ 这个函数正常返回的就是字符串，即便是空字符串，在 elisp 中也为真.
+
+
+总结一下:
+
+| 表达式        | 可以表达的语义         |
+|---------------+------------------------|
+| ~(and A B)~   | 满足前置条件后执行     |
+| ~(or A B)~    | 提供候选值与默认值     |
+| ~(and A B C)~ | 逐步检查依赖条件       |
+| ~(or A B C)~  | 按出现顺序寻找可用结果 |
+| ~(if A B C)~  | 按条件选择执行路径     |
+
+* 阅读材料
+
+Emacs Lisp Reference Manual:
+
+- Conditionals
+- Constructs for Combining Conditions
+
+
+

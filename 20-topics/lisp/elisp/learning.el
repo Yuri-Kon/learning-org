@@ -138,3 +138,12 @@ counter
 (eq (cdr (cdr a)) (cdr (cdr b)))
 (setq c a)
 (eq a c)
+
+;; 下面两种写法等价
+(if buffer-file-name
+    (file-name-nondirectory buffer-file-name)
+  (buffer-name))
+
+(or (and buffer-file-name
+         (file-name-nondirectory buffer-file-name))
+    buffer-name)
